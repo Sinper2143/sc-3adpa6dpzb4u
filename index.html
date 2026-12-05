@@ -705,10 +705,41 @@ document.getElementById("signOut").addEventListener("click", () => {
   location.reload();
 });
 
+/* כניסה ישירה מהכתובת. הקוד נשלח אחרי הסולמית ולא כפרמטר רגיל, ולכן
+   הדפדפן אינו שולח אותו לשרת ואינו נרשם ביומני השרת. אחרי הכניסה הוא
+   נמחק מהכתובת ומההיסטוריה, כדי שלא יישאר גלוי בשורת הכתובת. */
+function codeFromUrl(){
+  try{
+    const m = /(?:^|[#&])k=([A-Za-z0-9-]{10,20})/.exec(location.hash || "");
+    return m ? m[1].toUpperCase() : null;
+  }catch(e){ return null; }
+}
+
 (async () => {
   const k = await loadKey();
-  if(k){ MASTER = k; afterUnlock(); }
-  else { document.getElementById("codeInput").focus(); }
+  if(k){ MASTER = k; afterUnlock(); return; }
+
+  const fromUrl = codeFromUrl();
+  if(fromUrl){
+    const hint = document.getElementById("codeHint");
+    hint.textContent = "נכנס…";
+    const key = await unlock(fromUrl).catch(()=>null);
+    // מנקים את הכתובת בכל מקרה, גם בכשל, כדי שהקוד לא יישאר גלוי
+    history.replaceState(null, "", location.pathname + location.search);
+    if(key && typeof key !== "string"){
+      MASTER = key; await saveKey();
+      hint.textContent = "";
+      afterUnlock();
+      return;
+    }
+    hint.style.color = "var(--dear)";
+    hint.textContent = key === "other_device"
+      ? "הקוד הזה כבר בשימוש במכשיר אחר."
+      : key === "expired" ? "תוקף הקוד פג."
+      : key === "offline" ? "אין חיבור לשרת. נסו שוב."
+      : "הקוד בכתובת שגוי או בוטל.";
+  }
+  document.getElementById("codeInput").focus();
 })();
 
 /* mode switch */
